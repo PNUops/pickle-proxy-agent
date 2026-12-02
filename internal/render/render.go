@@ -154,6 +154,16 @@ server {
 }
 {{end}}`
 
+// A metadata relay owns public HTTP. Its origin serves metadata and any
+// explicitly configured PROXY listener.
+const customHTTPListen = `{{if not .HTTPMetadataListen}}    listen 80;
+{{end}}{{if .HTTPProxyListen}}    listen {{.HTTPProxyListen}} proxy_protocol;
+{{range .HTTPProxyTrustedPeers}}    set_real_ip_from {{.}};
+{{end}}    real_ip_header proxy_protocol;
+{{else if .HasSourcePolicy}}    set_real_ip_from 127.0.0.1;
+    real_ip_header proxy_protocol;
+{{end}}`
+
 var platformTmpl = template.Must(template.New("platform").Parse(
 	`# Managed by pickle-proxy-agent — do not edit by hand.
 # fqdn={{.FQDN}} generation={{.Generation}} kind={{.Kind}}
@@ -191,14 +201,9 @@ var customHTTPSTmpl = template.Must(template.New("customHTTPS").Parse(
 	`# Managed by pickle-proxy-agent — do not edit by hand.
 # fqdn={{.FQDN}} generation={{.Generation}} kind={{.Kind}}
 ` + metadataTmpl + `
+{{if or (not .HTTPMetadataListen) .HTTPProxyListen}}
 server {
-    listen 80;
-{{if .HTTPProxyListen}}    listen {{.HTTPProxyListen}} proxy_protocol;
-{{range .HTTPProxyTrustedPeers}}    set_real_ip_from {{.}};
-{{end}}    real_ip_header proxy_protocol;
-{{else if .HasSourcePolicy}}    set_real_ip_from 127.0.0.1;
-    real_ip_header proxy_protocol;
-{{end}}    server_name {{.FQDN}};
+` + customHTTPListen + `    server_name {{.FQDN}};
 
     location /.well-known/acme-challenge/ {
         root {{.Webroot}};
@@ -207,6 +212,7 @@ server {
         return 301 https://$host$request_uri;
     }
 }
+{{end}}
 server {
     listen {{.HTTPSListen}} ssl proxy_protocol;
     http2 on;
@@ -240,14 +246,9 @@ var customChallengeTmpl = template.Must(template.New("customChallenge").Parse(
 	`# Managed by pickle-proxy-agent — do not edit by hand.
 # fqdn={{.FQDN}} generation={{.Generation}} kind={{.Kind}} (cert pending)
 ` + metadataTmpl + `
+{{if or (not .HTTPMetadataListen) .HTTPProxyListen}}
 server {
-    listen 80;
-{{if .HTTPProxyListen}}    listen {{.HTTPProxyListen}} proxy_protocol;
-{{range .HTTPProxyTrustedPeers}}    set_real_ip_from {{.}};
-{{end}}    real_ip_header proxy_protocol;
-{{else if .HasSourcePolicy}}    set_real_ip_from 127.0.0.1;
-    real_ip_header proxy_protocol;
-{{end}}    server_name {{.FQDN}};
+` + customHTTPListen + `    server_name {{.FQDN}};
 
     location /.well-known/acme-challenge/ {
         root {{.Webroot}};
@@ -257,7 +258,7 @@ server {
 {{end}}{{.SourcePolicy}}        proxy_pass http://{{.Target}};
 {{.ProxyCommon}}    }
 }
-`))
+{{end}}`))
 
 // FileName is the on-disk name for an FQDN's vhost, relative to the include dir.
 func FileName(fqdn string) string { return fqdn + ".conf" }

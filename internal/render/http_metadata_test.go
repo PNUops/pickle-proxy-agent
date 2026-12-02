@@ -30,11 +30,7 @@ func TestMetadataVhostIsAvailableForEveryRoutePhaseWithoutBackendProxy(t *testin
 			if start < 0 {
 				t.Fatalf("metadata vhost missing in %s", text)
 			}
-			end := strings.Index(text[start:], "\nserver {")
-			if end < 0 {
-				t.Fatalf("metadata vhost missing in %s", text)
-			}
-			metadata := text[start : start+end]
+			metadata, _, _ := strings.Cut(text[start:], "\nserver {")
 			for _, expected := range []string{
 				`if ($realip_remote_addr !~ "^(192\.0\.2\.10)$") { return 403; }`,
 				"location = /__pickle_vm_host", "if ($request_method != HEAD) { return 405; }",
@@ -48,6 +44,57 @@ func TestMetadataVhostIsAvailableForEveryRoutePhaseWithoutBackendProxy(t *testin
 				t.Fatalf("metadata contains a backend/client-policy or header-trust path: %s", metadata)
 			}
 		})
+	}
+}
+
+func TestCustomHTTPListenersWithMetadata(t *testing.T) {
+	for _, ready := range []bool{false, true} {
+		for _, tc := range []struct {
+			name     string
+			metadata bool
+			proxy    bool
+		}{
+			{name: "direct"},
+			{name: "direct and PROXY", proxy: true},
+			{name: "metadata", metadata: true},
+			{name: "metadata and PROXY", metadata: true, proxy: true},
+		} {
+			phase := "challenge"
+			if ready {
+				phase = "HTTPS"
+			}
+			t.Run(tc.name+"/"+phase, func(t *testing.T) {
+				p := testParams()
+				if tc.metadata {
+					p.HTTPMetadataListen = "127.0.0.1:18080"
+					p.HTTPMetadataTrustedPeers = []netip.Addr{netip.MustParseAddr("192.0.2.10")}
+				}
+				if tc.proxy {
+					p.HTTPProxyListen = "127.0.0.1:18081"
+					p.HTTPProxyTrustedPeers = []netip.Addr{netip.MustParseAddr("192.0.2.11")}
+				}
+				config, err := Render(customRoute(), p, "/cert.pem", "/key.pem", ready)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, listener := range []struct {
+					directive string
+					want      bool
+				}{
+					{"listen 80;", !tc.metadata},
+					{"listen 127.0.0.1:18080;", tc.metadata},
+					{"listen 127.0.0.1:18081 proxy_protocol;", tc.proxy},
+					{"listen 127.0.0.1:8443 ssl proxy_protocol;", ready},
+				} {
+					if strings.Contains(config, listener.directive) != listener.want {
+						t.Errorf("presence of %q, want %t in:\n%s", listener.directive, listener.want, config)
+					}
+				}
+				if tc.metadata && !tc.proxy && !ready && strings.Count(config, "server {") != 1 {
+					t.Errorf("pending route should have one explicit listener:\n%s", config)
+				}
+			})
+		}
 	}
 }
 
@@ -98,12 +145,12 @@ func TestIngressMarkerClosesBackendWithoutClosingMetadataAndAcme(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(text, "if (!-f /etc/nginx/public-site-enabled) { return 503; }") {
-			t.Fatalf("backend marker missing in %s", text)
+		metadata, https, _ := strings.Cut(text, "\nserver {\n    listen "+p.HTTPSListen)
+		if strings.Contains(metadata, "public-site-enabled") {
+			t.Fatalf("metadata/ACME was gated by the backend marker: %s", metadata)
 		}
-		first := text[:strings.Index(text, "\nserver {\n    listen 80;")]
-		if strings.Contains(first, "public-site-enabled") {
-			t.Fatalf("metadata/ACME was gated by the backend marker: %s", first)
+		if ready && !strings.Contains(https, "if (!-f /etc/nginx/public-site-enabled) { return 503; }") {
+			t.Fatalf("HTTPS backend marker missing in %s", text)
 		}
 	}
 }
