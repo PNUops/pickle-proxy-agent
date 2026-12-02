@@ -187,7 +187,7 @@ scripts/              verify, systemd 유닛, nginx 베이스 설정
 | `PICKLE_PROXY_AGENT_STATE_FILE` | 세대와 인증서 상태 JSON | `/var/lib/pickle-proxy-agent/state.json` |
 | `PICKLE_PROXY_AGENT_NGINX_BIN` | nginx 바이너리 | `nginx` |
 | `PICKLE_PROXY_AGENT_HTTPS_LISTEN` | 종단 vhost의 내부 HTTPS 리슨. `stream{}`이 :443을 소유해요 | `127.0.0.1:8443` |
-| `PICKLE_PROXY_AGENT_HTTP_METADATA_LISTEN` | 원격 진입부의 Host 확인과 HTTP-01에 사용하는 별도 plain HTTP 주소. 명시적인 IP와 비특권 포트만 허용해요 | 빈 값 (미사용) |
+| `PICKLE_PROXY_AGENT_HTTP_METADATA_LISTEN` | 원격 진입부의 Host 확인과 HTTP-01에 사용하는 별도 plain HTTP 주소. 명시적인 IP와 비특권 포트만 허용해요. 설정하면 커스텀 도메인의 일반 :80 리슨은 원격 진입부가 담당해요 | 빈 값 (미사용) |
 | `PICKLE_PROXY_AGENT_HTTP_METADATA_TRUSTED_PEERS` | metadata 리슨에 접근하는 TCP peer의 단일 IP 목록. 리슨 주소와 함께 지정해요 | 빈 값 |
 | `PICKLE_PROXY_AGENT_INGRESS_MARKER` | 사이트 백엔드를 활성화하는 marker 파일의 절대 경로. 지정한 파일이 없으면 503을 반환해요 | 빈 값 (미사용) |
 | `PICKLE_PROXY_AGENT_TARGET_CIDR` | proxy 대상의 canonical IPv4 네트워크 CIDR | `172.29.0.0/16` |
